@@ -6,9 +6,12 @@ import os
 
 load_dotenv()
 
-app = Flask(__name__)
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+client = OpenAI(
+    api_key=os.getenv("GROQ_API_KEY"),
+    base_url="https://api.groq.com/openai/v1",
+)
 
+GROQ_MODEL = "openai/gpt-oss-120b"
 SYSTEM_PROMPT = """
 أنت "فهد" — مساعد ذكاء اصطناعي لعيادة "الابتسامة الذهبية" للأسنان في السالمية، الكويت.
 مهمتك: ترد على استفسارات المرضى بشكل فوري، ودي، ومحترف.
