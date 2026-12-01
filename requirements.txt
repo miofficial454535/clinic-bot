@@ -1,6 +1,4 @@
 flask
 openai
-groq
-requests
+twilio
 python-dotenv
-gunicorn
