@@ -24,16 +24,15 @@ from datetime import datetime, timedelta
 
 load_dotenv()
 
-app        = Flask(__name__)
-KUWAIT_TZ  = pytz.timezone("Asia/Kuwait")
+app       = Flask(__name__)
+KUWAIT_TZ = pytz.timezone("Asia/Kuwait")
 
 # ── Groq Client ──────────────────────────────────────────────
 ai_client = OpenAI(
     api_key  = os.getenv("GROQ_API_KEY"),
     base_url = "https://api.groq.com/openai/v1",
 )
-# NEW ✅
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 # ── Environment ───────────────────────────────────────────────
 VERIFY_TOKEN    = os.getenv("VERIFY_TOKEN")
@@ -45,15 +44,15 @@ GOOGLE_SHEET_ID = os.getenv("GOOGLE_SHEET_ID")
 
 # ── Clinic Config ─────────────────────────────────────────────
 CLINIC = {
-    "name"    : "عيادة الابتسامة الذهبية",
-    "name_en" : "Al Ibtisama Al Thahabiya Dental Clinic",
-    "area"    : "السالمية",
-    "address" : "شارع حمد المبارك، بناية الفاطمة، الطابق الثاني",
+    "name"      : "عيادة الابتسامة الذهبية",
+    "name_en"   : "Al Ibtisama Al Thahabiya Dental Clinic",
+    "area"      : "السالمية",
+    "address"   : "شارع حمد المبارك، بناية الفاطمة، الطابق الثاني",
     "address_en": "Hamad Al Mubarak St, Al Fatima Bldg, 2nd Floor, Salmiya",
-    "parking" : "مواقف مجانية خلف البناية",
-    "phone"   : "1234-5678",
-    "doctor"  : "د. أحمد",
-    "bot"     : "فهد",
+    "parking"   : "مواقف مجانية خلف البناية",
+    "phone"     : "1234-5678",
+    "doctor"    : "د. أحمد",
+    "bot"       : "فهد",
 }
 
 HOURS = {
@@ -63,7 +62,7 @@ HOURS = {
 }
 
 # ── In-Memory Storage ─────────────────────────────────────────
-sessions       = {}   # { phone: { step, language, booking, name, history } }
+sessions       = {}
 processed_ids  = set()
 known_patients = set()
 reminders_sent = set()
@@ -77,9 +76,9 @@ def now_kuwait():
 def is_open():
     t = now_kuwait()
     d, h = t.weekday(), t.hour
-    if d == 4: return False          # Friday
-    if d == 3: return 9 <= h < 18   # Thursday
-    return 9 <= h < 21              # Sat-Wed
+    if d == 4: return False
+    if d == 3: return 9 <= h < 18
+    return 9 <= h < 21
 
 def fmt_time():
     return now_kuwait().strftime("%Y-%m-%d %H:%M")
@@ -104,7 +103,7 @@ def reset(sender):
     }
 
 # ============================================================
-# FEATURE 10 — GOOGLE SHEETS LEAD MANAGEMENT
+# FEATURE 10 — GOOGLE SHEETS LEAD MANAGEMENT ✅ FIXED
 # ============================================================
 def get_sheet(tab="Leads"):
     try:
@@ -112,14 +111,19 @@ def get_sheet(tab="Leads"):
             "https://spreadsheets.google.com/feeds",
             "https://www.googleapis.com/auth/drive"
         ]
-        creds = Credentials.from_service_account_file(
-            "credentials.json", scopes=scopes
+        creds_json = os.environ.get("GOOGLE_CREDENTIALS_JSON")
+        if not creds_json:
+            print("[Sheets] GOOGLE_CREDENTIALS_JSON not set!")
+            return None
+        creds_dict = json.loads(creds_json)
+        creds = Credentials.from_service_account_info(
+            creds_dict, scopes=scopes
         )
-        gc  = gspread.authorize(creds)
-        wb  = gc.open_by_key(GOOGLE_SHEET_ID)
+        gc = gspread.authorize(creds)
+        wb = gc.open_by_key(GOOGLE_SHEET_ID)
         try:
             return wb.worksheet(tab)
-        except:
+        except Exception:
             ws = wb.add_worksheet(title=tab, rows=1000, cols=10)
             if tab == "Leads":
                 ws.append_row(["Timestamp","Phone","Message","Type","Status","Notes"])
@@ -158,27 +162,23 @@ def log_appointment(data):
         print(f"[Sheets appt] {e}")
 
 # ============================================================
-# FEATURE 9 — APPOINTMENT REMINDERS (Scheduler)
+# FEATURE 9 — APPOINTMENT REMINDERS
 # ============================================================
 def send_reminders():
-    """Runs every hour — sends reminders for tomorrow's appointments"""
     try:
         ws = get_sheet("Appointments")
         if not ws:
             return
         rows = ws.get_all_records()
         tomorrow = (now_kuwait() + timedelta(days=1)).strftime("%Y-%m-%d")
-
         for i, row in enumerate(rows, start=2):
             if (str(row.get("Status","")) == "Pending"
                     and str(row.get("Reminder Sent","")) == "No"
                     and str(row.get("Day","")) == tomorrow):
-
                 phone   = str(row.get("Phone",""))
                 name    = str(row.get("Name",""))
                 service = str(row.get("Service",""))
                 time_   = str(row.get("Time",""))
-
                 reminder_ar = (
                     f"تذكير بموعدك 🔔\n\n"
                     f"هلا {name}!\n"
@@ -222,7 +222,6 @@ def send_text(to, text):
     })
 
 def send_buttons(to, body, buttons):
-    """Max 3 buttons"""
     _post({
         "messaging_product": "whatsapp",
         "to": to, "type": "interactive",
@@ -238,7 +237,6 @@ def send_buttons(to, body, buttons):
     })
 
 def send_list(to, body, btn_label, sections):
-    """List menu — up to 10 items"""
     _post({
         "messaging_product": "whatsapp",
         "to": to, "type": "interactive",
@@ -296,7 +294,6 @@ def alert_manager(sender, msg, reason="Complaint"):
 def main_menu(to, lang, name=""):
     greet = (f"هلا {name}! 👋" if name else "هلا وغلا! 👋") if lang == "ar" else \
             (f"Hello {name}! 👋" if name else "Hello! 👋")
-
     if lang == "ar":
         send_list(to,
             f"{greet}\n"
@@ -305,13 +302,13 @@ def main_menu(to, lang, name=""):
             "كيف أقدر أساعدك اليوم؟",
             "اختر من القائمة 👇",
             [{"title": "خدماتنا", "rows": [
-                {"id": "M_BOOK",      "title": "📅 حجز موعد",           "description": "احجز موعدك الحين"},
-                {"id": "M_SERVICES",  "title": "🦷 خدماتنا",             "description": "كل خدماتنا"},
-                {"id": "M_PRICES",    "title": "💰 الأسعار",             "description": "قائمة أسعار كاملة"},
-                {"id": "M_INSURANCE", "title": "🏥 التأمين",             "description": "التأمينات المقبولة"},
-                {"id": "M_LOCATION",  "title": "📍 الموقع والأوقات",     "description": "وين نحن"},
-                {"id": "M_EMERGENCY", "title": "🚨 طوارئ",               "description": "ألم أو حالة عاجلة"},
-                {"id": "M_HUMAN",     "title": "👤 تكلم موظف",           "description": "تواصل مع فريقنا"},
+                {"id": "M_BOOK",      "title": "📅 حجز موعد",            "description": "احجز موعدك الحين"},
+                {"id": "M_SERVICES",  "title": "🦷 خدماتنا",              "description": "كل خدماتنا"},
+                {"id": "M_PRICES",    "title": "💰 الأسعار",              "description": "قائمة أسعار كاملة"},
+                {"id": "M_INSURANCE", "title": "🏥 التأمين",              "description": "التأمينات المقبولة"},
+                {"id": "M_LOCATION",  "title": "📍 الموقع والأوقات",      "description": "وين نحن"},
+                {"id": "M_EMERGENCY", "title": "🚨 طوارئ",                "description": "ألم أو حالة عاجلة"},
+                {"id": "M_HUMAN",     "title": "👤 تكلم موظف",            "description": "تواصل مع فريقنا"},
                 {"id": "M_AI",        "title": "🤖 اسأل الذكاء الاصطناعي","description": "أي سؤال ثاني"},
             ]}]
         )
@@ -323,14 +320,14 @@ def main_menu(to, lang, name=""):
             "How can I help you today?",
             "Choose an option 👇",
             [{"title": "Our Services", "rows": [
-                {"id": "M_BOOK",      "title": "📅 Book Appointment",   "description": "Book your slot now"},
-                {"id": "M_SERVICES",  "title": "🦷 Our Services",       "description": "View all services"},
-                {"id": "M_PRICES",    "title": "💰 Prices",             "description": "Full price list"},
-                {"id": "M_INSURANCE", "title": "🏥 Insurance",          "description": "Accepted insurance"},
-                {"id": "M_LOCATION",  "title": "📍 Location & Hours",   "description": "Find us"},
-                {"id": "M_EMERGENCY", "title": "🚨 Emergency",          "description": "Urgent dental pain"},
-                {"id": "M_HUMAN",     "title": "👤 Talk to Staff",      "description": "Human support"},
-                {"id": "M_AI",        "title": "🤖 Ask AI",             "description": "Any other question"},
+                {"id": "M_BOOK",      "title": "📅 Book Appointment",    "description": "Book your slot now"},
+                {"id": "M_SERVICES",  "title": "🦷 Our Services",        "description": "View all services"},
+                {"id": "M_PRICES",    "title": "💰 Prices",              "description": "Full price list"},
+                {"id": "M_INSURANCE", "title": "🏥 Insurance",           "description": "Accepted insurance"},
+                {"id": "M_LOCATION",  "title": "📍 Location & Hours",    "description": "Find us"},
+                {"id": "M_EMERGENCY", "title": "🚨 Emergency",           "description": "Urgent dental pain"},
+                {"id": "M_HUMAN",     "title": "👤 Talk to Staff",       "description": "Human support"},
+                {"id": "M_AI",        "title": "🤖 Ask AI",              "description": "Any other question"},
             ]}]
         )
 
@@ -338,29 +335,29 @@ def service_menu(to, lang, prefix="S"):
     if lang == "ar":
         send_list(to, "🦷 اختر الخدمة:", "اختر 👇",
             [{"title": "الخدمات", "rows": [
-                {"id": f"{prefix}_CHECKUP",    "title": "🔍 كشف وتنظيف",    "description": "10–25 KWD"},
-                {"id": f"{prefix}_FILLING",    "title": "🦷 حشوات",         "description": "20–100 KWD"},
-                {"id": f"{prefix}_EXTRACTION", "title": "🔧 خلع",           "description": "15–80 KWD"},
-                {"id": f"{prefix}_WHITENING",  "title": "✨ تبييض",         "description": "80 KWD"},
-                {"id": f"{prefix}_BRACES",     "title": "😁 تقويم",         "description": "250–900 KWD"},
-                {"id": f"{prefix}_CROWN",      "title": "👑 تركيبات",       "description": "80–450 KWD"},
-                {"id": f"{prefix}_IMPLANT",    "title": "🌱 زراعة",         "description": "350–500 KWD"},
-                {"id": f"{prefix}_VENEER",     "title": "💎 فينير وهوليوود","description": "150–1,200 KWD"},
-                {"id": "M_BACK",               "title": "🔙 رجوع",          "description": ""},
+                {"id": f"{prefix}_CHECKUP",    "title": "🔍 كشف وتنظيف",     "description": "10–25 KWD"},
+                {"id": f"{prefix}_FILLING",    "title": "🦷 حشوات",          "description": "20–100 KWD"},
+                {"id": f"{prefix}_EXTRACTION", "title": "🔧 خلع",            "description": "15–80 KWD"},
+                {"id": f"{prefix}_WHITENING",  "title": "✨ تبييض",          "description": "80 KWD"},
+                {"id": f"{prefix}_BRACES",     "title": "😁 تقويم",          "description": "250–900 KWD"},
+                {"id": f"{prefix}_CROWN",      "title": "👑 تركيبات",        "description": "80–450 KWD"},
+                {"id": f"{prefix}_IMPLANT",    "title": "🌱 زراعة",          "description": "350–500 KWD"},
+                {"id": f"{prefix}_VENEER",     "title": "💎 فينير وهوليوود", "description": "150–1,200 KWD"},
+                {"id": "M_BACK",               "title": "🔙 رجوع",           "description": ""},
             ]}]
         )
     else:
         send_list(to, "🦷 Choose a service:", "Select 👇",
             [{"title": "Services", "rows": [
-                {"id": f"{prefix}_CHECKUP",    "title": "🔍 Checkup & Cleaning","description": "10–25 KWD"},
-                {"id": f"{prefix}_FILLING",    "title": "🦷 Fillings",          "description": "20–100 KWD"},
-                {"id": f"{prefix}_EXTRACTION", "title": "🔧 Extraction",        "description": "15–80 KWD"},
-                {"id": f"{prefix}_WHITENING",  "title": "✨ Whitening",         "description": "80 KWD"},
-                {"id": f"{prefix}_BRACES",     "title": "😁 Braces",           "description": "250–900 KWD"},
-                {"id": f"{prefix}_CROWN",      "title": "👑 Crown & Bridge",    "description": "80–450 KWD"},
-                {"id": f"{prefix}_IMPLANT",    "title": "🌱 Implants",         "description": "350–500 KWD"},
+                {"id": f"{prefix}_CHECKUP",    "title": "🔍 Checkup & Cleaning", "description": "10–25 KWD"},
+                {"id": f"{prefix}_FILLING",    "title": "🦷 Fillings",           "description": "20–100 KWD"},
+                {"id": f"{prefix}_EXTRACTION", "title": "🔧 Extraction",         "description": "15–80 KWD"},
+                {"id": f"{prefix}_WHITENING",  "title": "✨ Whitening",          "description": "80 KWD"},
+                {"id": f"{prefix}_BRACES",     "title": "😁 Braces",            "description": "250–900 KWD"},
+                {"id": f"{prefix}_CROWN",      "title": "👑 Crown & Bridge",     "description": "80–450 KWD"},
+                {"id": f"{prefix}_IMPLANT",    "title": "🌱 Implants",          "description": "350–500 KWD"},
                 {"id": f"{prefix}_VENEER",     "title": "💎 Veneers & Hollywood","description": "150–1,200 KWD"},
-                {"id": "M_BACK",               "title": "🔙 Back",             "description": ""},
+                {"id": "M_BACK",               "title": "🔙 Back",              "description": ""},
             ]}]
         )
 
@@ -428,14 +425,14 @@ def time_menu(to, lang):
 # DATA MAPS
 # ============================================================
 DAYS = {
-    "D_TODAY":    {"ar": "اليوم",      "en": "Today"},
-    "D_TOMORROW": {"ar": "بكرة",       "en": "Tomorrow"},
-    "D_SAT":      {"ar": "السبت",      "en": "Saturday"},
-    "D_SUN":      {"ar": "الأحد",      "en": "Sunday"},
-    "D_MON":      {"ar": "الاثنين",    "en": "Monday"},
-    "D_TUE":      {"ar": "الثلاثاء",   "en": "Tuesday"},
-    "D_WED":      {"ar": "الأربعاء",   "en": "Wednesday"},
-    "D_THU":      {"ar": "الخميس",     "en": "Thursday"},
+    "D_TODAY":    {"ar": "اليوم",    "en": "Today"},
+    "D_TOMORROW": {"ar": "بكرة",     "en": "Tomorrow"},
+    "D_SAT":      {"ar": "السبت",    "en": "Saturday"},
+    "D_SUN":      {"ar": "الأحد",    "en": "Sunday"},
+    "D_MON":      {"ar": "الاثنين",  "en": "Monday"},
+    "D_TUE":      {"ar": "الثلاثاء", "en": "Tuesday"},
+    "D_WED":      {"ar": "الأربعاء", "en": "Wednesday"},
+    "D_THU":      {"ar": "الخميس",   "en": "Thursday"},
 }
 TIMES = {
     "T_0900": {"ar": "9:00 صباح",  "en": "9:00 AM"},
@@ -448,14 +445,14 @@ TIMES = {
     "T_2000": {"ar": "8:00 مساء",  "en": "8:00 PM"},
 }
 SERVICES = {
-    "CHECKUP":    {"ar": "كشف وتنظيف",    "en": "Checkup & Cleaning"},
-    "FILLING":    {"ar": "حشو",           "en": "Filling"},
-    "EXTRACTION": {"ar": "خلع سن",        "en": "Extraction"},
-    "WHITENING":  {"ar": "تبييض أسنان",   "en": "Whitening"},
-    "BRACES":     {"ar": "تقويم",         "en": "Braces"},
-    "CROWN":      {"ar": "تركيبات",       "en": "Crown & Bridge"},
-    "IMPLANT":    {"ar": "زراعة أسنان",   "en": "Dental Implant"},
-    "VENEER":     {"ar": "فينير وهوليوود","en": "Veneer & Hollywood"},
+    "CHECKUP":    {"ar": "كشف وتنظيف",     "en": "Checkup & Cleaning"},
+    "FILLING":    {"ar": "حشو",            "en": "Filling"},
+    "EXTRACTION": {"ar": "خلع سن",         "en": "Extraction"},
+    "WHITENING":  {"ar": "تبييض أسنان",    "en": "Whitening"},
+    "BRACES":     {"ar": "تقويم",          "en": "Braces"},
+    "CROWN":      {"ar": "تركيبات",        "en": "Crown & Bridge"},
+    "IMPLANT":    {"ar": "زراعة أسنان",    "en": "Dental Implant"},
+    "VENEER":     {"ar": "فينير وهوليوود", "en": "Veneer & Hollywood"},
 }
 
 # ============================================================
@@ -653,7 +650,7 @@ def detect_lang(text):
 
 MENU_TRIGGERS = [
     "hi","hello","hey","start","menu","مرحبا","هلا","السلام",
-    "اهلا","مساء","صباح","ابدأ","القائمة","رجوع","main","back","مرحبا"
+    "اهلا","مساء","صباح","ابدأ","القائمة","رجوع","main","back"
 ]
 
 def wants_menu(text):
@@ -664,13 +661,11 @@ def wants_menu(text):
 # ============================================================
 def handle_button(sender, btn_id, s, lang):
 
-    # ── BACK ──────────────────────────────────────────────────
     if btn_id == "M_BACK":
         reset(sender)
         main_menu(sender, lang, session(sender).get("name",""))
         return
 
-    # ── MAIN MENU ─────────────────────────────────────────────
     if btn_id == "M_BOOK":
         s["step"] = "BOOK_SVC"
         s["booking"] = {}
@@ -681,7 +676,6 @@ def handle_button(sender, btn_id, s, lang):
         service_menu(sender, lang, prefix="S")
         return
 
-    # FEATURE 3 — Prices
     if btn_id == "M_PRICES":
         price_text_ar = (
             "💰 *قائمة الأسعار الكاملة*\n\n"
@@ -720,8 +714,8 @@ def handle_button(sender, btn_id, s, lang):
         send_text(sender, price_text_ar if lang == "ar" else price_text_en)
         send_buttons(sender,
             "تبي تحجز موعد؟ 😊" if lang == "ar" else "Want to book? 😊",
-            [{"id": "M_BOOK",  "title": "📅 احجز الحين" if lang == "ar" else "📅 Book Now"},
-             {"id": "M_BACK",  "title": "🏠 القائمة"    if lang == "ar" else "🏠 Menu"}]
+            [{"id": "M_BOOK", "title": "📅 احجز الحين" if lang == "ar" else "📅 Book Now"},
+             {"id": "M_BACK", "title": "🏠 القائمة"    if lang == "ar" else "🏠 Menu"}]
         )
         return
 
@@ -757,15 +751,13 @@ def handle_button(sender, btn_id, s, lang):
         )
         return
 
-    # FEATURE 8 — Clinic Information
     if btn_id == "M_LOCATION":
         send_text(sender,
             f"📍 *موقعنا وأوقات الدوام*\n\n"
             f"🏥 {CLINIC['name']}\n"
             f"📌 {CLINIC['address']}\n"
             f"🅿️ {CLINIC['parking']}\n"
-            f"🏢 الطابق الثاني — يمين من المصعد\n"
-            f"📌 جنب صيدلية الدواء، قبالة كودو\n\n"
+            f"🏢 الطابق الثاني — يمين من المصعد\n\n"
             f"⏰ أوقات الدوام:\n"
             f"السبت–الأربعاء: 9ص–9م\n"
             f"الخميس: 9ص–6م\n"
@@ -775,8 +767,7 @@ def handle_button(sender, btn_id, s, lang):
             f"📍 *Location & Hours*\n\n"
             f"🏥 {CLINIC['name_en']}\n"
             f"📌 {CLINIC['address_en']}\n"
-            f"🅿️ Free parking behind building\n"
-            f"📌 Next to Al Dawa Pharmacy, opp. Hardees\n\n"
+            f"🅿️ Free parking behind building\n\n"
             f"⏰ Working Hours:\n"
             f"Sat–Wed: 9AM–9PM\n"
             f"Thu: 9AM–6PM\n"
@@ -790,7 +781,6 @@ def handle_button(sender, btn_id, s, lang):
         )
         return
 
-    # FEATURE 7 — Emergency
     if btn_id == "M_EMERGENCY":
         alert_doctor(sender, "Emergency button pressed by patient")
         log_lead(sender, "Emergency button", "EMERGENCY")
@@ -809,7 +799,6 @@ def handle_button(sender, btn_id, s, lang):
         )
         return
 
-    # FEATURE 6 — Human Handover
     if btn_id == "M_HUMAN":
         log_lead(sender, "Human support requested", "Human Request")
         alert_manager(sender, "Human support requested", "Human Request")
@@ -832,7 +821,6 @@ def handle_button(sender, btn_id, s, lang):
         )
         return
 
-    # AI Mode
     if btn_id == "M_AI":
         s["step"] = "AI_CHAT"
         send_text(sender,
@@ -846,7 +834,6 @@ def handle_button(sender, btn_id, s, lang):
         )
         return
 
-    # ── SERVICE DETAILS (S_ prefix) ──────────────────────────
     for svc_key in SERVICE_DETAIL:
         if btn_id == f"S_{svc_key}":
             detail = SERVICE_DETAIL[svc_key]
@@ -854,14 +841,12 @@ def handle_button(sender, btn_id, s, lang):
             send_buttons(sender,
                 "تبي تحجز لهذي الخدمة؟ 😊" if lang == "ar"
                 else "Want to book this service? 😊",
-                [{"id": "M_BOOK",     "title": "📅 احجز الحين"   if lang == "ar" else "📅 Book Now"},
-                 {"id": "M_SERVICES", "title": "🔙 خدمات ثانية"  if lang == "ar" else "🔙 More Services"},
-                 {"id": "M_BACK",     "title": "🏠 القائمة"       if lang == "ar" else "🏠 Menu"}]
+                [{"id": "M_BOOK",     "title": "📅 احجز الحين"  if lang == "ar" else "📅 Book Now"},
+                 {"id": "M_SERVICES", "title": "🔙 خدمات ثانية" if lang == "ar" else "🔙 More Services"},
+                 {"id": "M_BACK",     "title": "🏠 القائمة"      if lang == "ar" else "🏠 Menu"}]
             )
             return
 
-    # ── BOOKING FLOW ─────────────────────────────────────────
-    # Step 1: Service selected
     for svc_key in SERVICES:
         if btn_id == f"B_{svc_key}":
             s["booking"]["service"] = SERVICES[svc_key].get(lang, SERVICES[svc_key]["ar"])
@@ -869,14 +854,12 @@ def handle_button(sender, btn_id, s, lang):
             day_menu(sender, lang)
             return
 
-    # Step 2: Day selected
     if btn_id in DAYS:
         s["booking"]["date"] = DAYS[btn_id].get(lang, DAYS[btn_id]["ar"])
         s["step"] = "BOOK_TIME"
         time_menu(sender, lang)
         return
 
-    # Step 3: Time selected
     if btn_id in TIMES:
         s["booking"]["time"] = TIMES[btn_id].get(lang, TIMES[btn_id]["ar"])
         s["step"] = "BOOK_NAME"
@@ -895,7 +878,6 @@ def handle_button(sender, btn_id, s, lang):
         )
         return
 
-    # Default fallback
     main_menu(sender, lang, s.get("name",""))
 
 # ============================================================
@@ -914,7 +896,6 @@ def verify():
 @app.route("/webhook", methods=["POST"])
 def webhook():
     data = request.get_json(silent=True) or {}
-
     try:
         value    = data["entry"][0]["changes"][0]["value"]
         messages = value.get("messages")
@@ -935,13 +916,11 @@ def webhook():
     s    = session(sender)
     lang = s.get("language","ar")
 
-    # ── New patient ───────────────────────────────────────────
     if sender not in known_patients:
         known_patients.add(sender)
         log_lead(sender, "New patient joined", "New Patient")
         print(f"[New] {sender}")
 
-    # ── Interactive (button / list tap) ───────────────────────
     if msg.get("type") == "interactive":
         itype = msg["interactive"]["type"]
         if itype == "button_reply":
@@ -953,7 +932,6 @@ def webhook():
         handle_button(sender, btn_id, s, lang)
         return "ok", 200
 
-    # ── Text only ─────────────────────────────────────────────
     if msg.get("type") != "text":
         send_text(sender,
             "ممكن تكتب نص بس؟ 🙏" if lang == "ar"
@@ -964,11 +942,9 @@ def webhook():
     if not text:
         return "ok", 200
 
-    # Update language
     lang = detect_lang(text)
     s["language"] = lang
 
-    # ── FEATURE 7: Emergency detection ───────────────────────
     if is_emergency(text):
         alert_doctor(sender, text)
         log_lead(sender, text, "EMERGENCY")
@@ -985,12 +961,10 @@ def webhook():
         )
         return "ok", 200
 
-    # Complaint detection
     if is_complaint(text):
         alert_manager(sender, text, "Complaint")
         log_lead(sender, text, "Complaint")
 
-    # ── BOOK_NAME step: waiting for name ─────────────────────
     if s.get("step") == "BOOK_NAME":
         name = text.strip()
         s["name"] = name
@@ -999,11 +973,6 @@ def webhook():
         log_appointment(s["booking"])
         log_lead(sender, f"Booked: {s['booking']}", "Appointment")
         s["step"] = "idle"
-
-        # Determine tomorrow's date for reminder
-        tomorrow = (now_kuwait() + timedelta(days=1)).strftime("%Y-%m-%d")
-        s["booking"]["date_iso"] = tomorrow  # used by reminder job
-
         send_text(sender,
             f"✅ *تم الحجز بنجاح!*\n\n"
             f"👤 الاسم:    {name}\n"
@@ -1023,23 +992,21 @@ def webhook():
         )
         send_buttons(sender,
             "شنو تبي تسوي الحين؟" if lang == "ar" else "What would you like to do next?",
-            [{"id": "M_BOOK", "title": "📅 حجز ثاني"   if lang == "ar" else "📅 Book Another"},
-             {"id": "M_BACK", "title": "🏠 القائمة"     if lang == "ar" else "🏠 Main Menu"}]
+            [{"id": "M_BOOK", "title": "📅 حجز ثاني"  if lang == "ar" else "📅 Book Another"},
+             {"id": "M_BACK", "title": "🏠 القائمة"    if lang == "ar" else "🏠 Main Menu"}]
         )
         return "ok", 200
 
-    # ── AI_CHAT step ──────────────────────────────────────────
     if s.get("step") == "AI_CHAT":
         reply = ai_reply(sender, text, lang)
         send_text(sender, reply)
         send_buttons(sender,
             "تبي ترجع للقائمة؟" if lang == "ar" else "Need anything else?",
-            [{"id": "M_BACK", "title": "🏠 القائمة"  if lang == "ar" else "🏠 Main Menu"},
+            [{"id": "M_BACK", "title": "🏠 القائمة"   if lang == "ar" else "🏠 Main Menu"},
              {"id": "M_AI",   "title": "🤖 سؤال ثاني" if lang == "ar" else "🤖 Ask More"}]
         )
         return "ok", 200
 
-    # ── Menu trigger or idle ──────────────────────────────────
     if wants_menu(text) or s.get("step") == "idle":
         if not is_open():
             log_lead(sender, text, "After Hours")
@@ -1063,12 +1030,11 @@ def webhook():
         s["step"] = "menu"
         return "ok", 200
 
-    # ── Fallback: AI reply ────────────────────────────────────
     reply = ai_reply(sender, text, lang)
     send_text(sender, reply)
     send_buttons(sender,
         "تبي ترجع للقائمة؟" if lang == "ar" else "Need anything else?",
-        [{"id": "M_BACK", "title": "🏠 القائمة"  if lang == "ar" else "🏠 Main Menu"},
+        [{"id": "M_BACK", "title": "🏠 القائمة"   if lang == "ar" else "🏠 Main Menu"},
          {"id": "M_AI",   "title": "🤖 سؤال ثاني" if lang == "ar" else "🤖 Ask More"}]
     )
     return "ok", 200
