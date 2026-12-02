@@ -1,7 +1,9 @@
-Flask>=3.0,<4
-openai>=1.30
-python-dotenv>=1.0
-requests>=2.31
-gunicorn>=21.2
-gspread>=6.0
-google-auth>=2.29
+flask
+openai
+requests
+python-dotenv
+gunicorn
+gspread
+google-auth
+pytz
+apscheduler

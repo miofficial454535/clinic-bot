@@ -1,0 +1,654 @@
+# AI WhatsApp Dental Clinic Bot
+## Complete End-to-End Development Documentation
+
+**Project:** Al Ibtisama Al Thahabiya Dental Clinic – WhatsApp AI Receptionist  
+**AI Provider:** Groq  
+**AI Model:** `openai/gpt-oss-120b`  
+**Backend:** Python + Flask  
+**Messaging Platform:** Meta WhatsApp Cloud API  
+**Hosting:** Render  
+**Repository:** GitHub  
+**Deployment Type:** Web Service
+
+---
+
+# PHASE 1 – Project Planning
+
+## Step 1: Define the project requirements
+
+First, decide what the WhatsApp bot should do.
+
+Our bot should:
+- Automatically respond to customer WhatsApp messages.
+- Answer dental treatment questions.
+- Explain clinic services.
+- Provide clinic timings and location.
+- Answer general price and insurance questions using verified clinic information.
+- Understand English and Arabic messages.
+- Collect appointment enquiries.
+- Provide a friendly virtual receptionist experience.
+
+**Expected result:** A clear list of bot features and responsibilities.
+
+## Step 2: Select the technology stack
+
+We selected:
+
+| Technology | Purpose |
+|---|---|
+| Python | Main programming language |
+| Flask | Backend web framework |
+| Groq API | AI response generation |
+| GPT-OSS 120B | AI model |
+| Meta WhatsApp Cloud API | WhatsApp messaging |
+| GitHub | Source code management |
+| Render | Backend hosting |
+| Gunicorn | Production application server |
+
+**Important:** We are using Meta WhatsApp Cloud API directly, not Twilio.
+
+---
+
+# PHASE 2 – Create the AI Integration
+
+## Step 3: Create a Groq account
+
+1. Open https://console.groq.com/
+2. Create an account or log in.
+3. Navigate to API Keys.
+4. Create a new API key.
+5. Copy the key immediately.
+6. Store it securely.
+
+Never publish the API key in GitHub or share it publicly.
+
+**Expected result:** A working Groq API key.
+
+## Step 4: Select the AI model
+
+Our selected model:
+
+`openai/gpt-oss-120b`
+
+The application sends customer messages to Groq and receives generated responses.
+
+**Expected result:** The Groq API can generate an AI response.
+
+---
+
+# PHASE 3 – Meta WhatsApp Cloud API Setup
+
+## Step 5: Create a Meta Developer account
+
+1. Open https://developers.facebook.com/
+2. Log in using your Meta account.
+3. Navigate to My Apps.
+4. Click Create App.
+5. Select the appropriate business app type.
+6. Enter the app name.
+7. Complete the app creation process.
+
+**Expected result:** A Meta Developer App.
+
+## Step 6: Add WhatsApp to the Meta App
+
+1. Open the newly created Meta App.
+2. Find WhatsApp under products.
+3. Click Set Up.
+4. Select or create the relevant Business Portfolio and WhatsApp Business Account.
+5. Open WhatsApp → API Setup.
+
+**Expected result:** WhatsApp Cloud API configuration becomes available.
+
+## Step 7: Obtain WhatsApp API credentials
+
+From the WhatsApp API Setup page, identify:
+
+- Temporary Access Token
+- Phone Number ID
+- WhatsApp Business Account ID
+
+For our Flask application, we need the Phone Number ID and Access Token.
+
+Do not confuse:
+- Phone Number ID with WhatsApp Business Account ID.
+- Access Token with Webhook Verify Token.
+
+**Expected result:** WhatsApp API credentials are available.
+
+## Step 8: Configure the test recipient
+
+1. Go to WhatsApp API Setup.
+2. Add your test recipient phone number.
+3. Complete the verification process.
+4. Send a test message if required by Meta.
+
+**Expected result:** Your test phone can communicate with the configured WhatsApp number.
+
+## Step 9: Configure the WhatsApp webhook
+
+Our webhook endpoint:
+
+`https://YOUR-RENDER-URL/webhook`
+
+Create a custom verification token, for example:
+
+`clinic_bot_123`
+
+In Meta Developer Dashboard:
+
+1. Open WhatsApp → Configuration.
+2. Find Webhook Configuration.
+3. Enter the callback URL.
+4. Enter the same Verify Token used by Flask.
+5. Click Verify and Save.
+6. Subscribe to the `messages` webhook field.
+
+**Expected result:** Meta accepts the webhook callback URL and subscribes to incoming messages.
+
+---
+
+# PHASE 4 – Build the Flask Backend
+
+## Step 10: Create the project folder
+
+Example:
+
+`C:\demo\clinic-demo-bot`
+
+Open the folder in VS Code.
+
+## Step 11: Create the project files
+
+Create:
+
+- `app.py`
+- `requirements.txt`
+- `.env`
+- `.gitignore`
+
+The project structure:
+
+```text
+clinic-demo-bot/
+│
+├── app.py
+├── requirements.txt
+├── .env
+└── .gitignore
+```
+
+## Step 12: Install dependencies
+
+Add the following to `requirements.txt`:
+
+```text
+flask
+requests
+python-dotenv
+gunicorn
+```
+
+Open the terminal inside the project folder and run:
+
+```bash
+pip install -r requirements.txt
+```
+
+**Expected result:** All required Python packages are installed.
+
+## Step 13: Configure environment variables
+
+Create `.env`:
+
+```env
+GROQ_API_KEY=your_groq_api_key
+WHATSAPP_TOKEN=your_meta_access_token
+PHONE_NUMBER_ID=your_phone_number_id
+VERIFY_TOKEN=clinic_bot_123
+META_API_VERSION=your_supported_api_version
+```
+
+Optional:
+
+```env
+META_APP_SECRET=your_meta_app_secret
+```
+
+Use the API version supported by your Meta app.
+
+Never upload `.env` to GitHub.
+
+## Step 14: Build the Flask application
+
+In `app.py`, implement these components:
+
+1. Import required libraries.
+2. Load environment variables.
+3. Initialize Flask.
+4. Read Groq and Meta credentials.
+5. Create the AI system prompt.
+6. Create a function to send messages to Groq.
+7. Create a function to send WhatsApp messages through Meta Graph API.
+8. Create the GET webhook verification route.
+9. Create the POST webhook message-receiving route.
+10. Add a health-check route.
+11. Add appropriate logging and error handling.
+
+**Expected result:** Flask can receive WhatsApp webhook messages, generate an AI response and send the response back through Meta.
+
+## Step 15: Configure the AI receptionist instructions
+
+The AI system prompt should define:
+
+- Clinic name and location.
+- Treatment information.
+- Opening hours.
+- Verified prices.
+- Insurance information.
+- Appointment enquiry procedure.
+- Language preferences.
+- Friendly customer-service tone.
+- Medical safety boundaries.
+
+Do not allow the AI to invent clinic prices, doctor availability or insurance coverage.
+
+The bot should not diagnose medical conditions or prescribe medication.
+
+**Expected result:** The AI responds like a dental clinic receptionist.
+
+## Step 16: Test the backend locally
+
+Run:
+
+```bash
+python app.py
+```
+
+Check the health endpoint:
+
+`http://127.0.0.1:10000/health`
+
+**Expected result:** Flask starts without errors and the health endpoint responds successfully.
+
+---
+
+# PHASE 5 – GitHub Integration
+
+## Step 17: Create a GitHub repository
+
+1. Open https://github.com/
+2. Create a new repository.
+3. Repository name: `clinic-bot`
+4. Select the required visibility.
+5. Create the repository.
+
+## Step 18: Configure `.gitignore`
+
+Add:
+
+```text
+.env
+venv/
+__pycache__/
+*.pyc
+```
+
+This prevents private environment files and unnecessary generated files from being uploaded.
+
+## Step 19: Push the project to GitHub
+
+Inside the project folder:
+
+```bash
+git init
+git add .
+git commit -m "Initial WhatsApp AI clinic bot"
+git branch -M main
+git remote add origin YOUR_REPOSITORY_URL
+git push -u origin main
+```
+
+For future updates:
+
+```bash
+git add .
+git commit -m "Update clinic bot"
+git push origin main
+```
+
+**Expected result:** The Flask project is available in GitHub without exposing API secrets.
+
+---
+
+# PHASE 6 – Deploy on Render
+
+## Step 20: Create a Render account
+
+1. Open https://render.com/
+2. Sign in.
+3. Connect your GitHub account.
+4. Give Render access to the `clinic-bot` repository.
+
+## Step 21: Create a Web Service
+
+1. Click New.
+2. Select Web Service.
+3. Choose the `clinic-bot` GitHub repository.
+4. Select the `main` branch.
+5. Enter the service name: `clinic-bot`.
+6. Select Python as the runtime.
+7. Set the build command:
+
+```bash
+pip install -r requirements.txt
+```
+
+8. Set the start command:
+
+```bash
+gunicorn --workers 1 --threads 4 --timeout 120 app:app
+```
+
+9. Select the required instance plan.
+10. Click Deploy Web Service.
+
+**Expected result:** Render builds and starts the Flask application.
+
+## Step 22: Configure Render environment variables
+
+Open:
+
+Render → clinic-bot → Environment
+
+Add:
+
+| Variable | Value |
+|---|---|
+| GROQ_API_KEY | Your Groq API key |
+| WHATSAPP_TOKEN | Your Meta access token |
+| PHONE_NUMBER_ID | Meta Phone Number ID |
+| VERIFY_TOKEN | clinic_bot_123 |
+| META_API_VERSION | Supported Meta API version |
+| META_APP_SECRET | Optional Meta App Secret |
+
+Click Save Changes.
+
+Render redeploys the application when environment changes are saved.
+
+**Expected result:** The Render service becomes Live.
+
+## Step 23: Check the deployed application
+
+Open:
+
+`https://YOUR-RENDER-URL/health`
+
+Check that the application responds.
+
+**Expected result:** The deployed Flask application is reachable.
+
+---
+
+# PHASE 7 – Connect Render with Meta
+
+## Step 24: Configure the production webhook URL
+
+In Meta Developer Dashboard:
+
+WhatsApp → Configuration → Webhook
+
+Callback URL:
+
+`https://YOUR-RENDER-URL/webhook`
+
+Verify Token:
+
+`clinic_bot_123`
+
+Click Verify and Save if configuring for the first time.
+
+Subscribe to the `messages` webhook field.
+
+**Expected result:** Meta can send incoming WhatsApp messages to Render.
+
+## Step 25: Verify webhook functionality
+
+Open the following URL in a browser, replacing the domain with your actual Render URL:
+
+```text
+https://YOUR-RENDER-URL/webhook?hub.mode=subscribe&hub.verify_token=clinic_bot_123&hub.challenge=123456
+```
+
+Expected browser response:
+
+```text
+123456
+```
+
+**Expected result:** Flask webhook GET verification is successful.
+
+---
+
+# PHASE 8 – Complete WhatsApp Testing
+
+## Step 26: Send a WhatsApp test message
+
+From your test recipient phone:
+
+Send:
+
+`hlo`
+
+Expected process:
+
+1. WhatsApp sends the message to Meta.
+2. Meta delivers the webhook event to Render.
+3. Flask receives the message.
+4. Flask sends the message to Groq.
+5. Groq generates the AI response.
+6. Flask sends the response to Meta.
+7. Meta delivers the response to the customer.
+
+**Expected result:** The customer receives a reply from the bot.
+
+## Step 27: Test different customer questions
+
+Test:
+
+```text
+Hi
+Where is your clinic?
+What are your opening hours?
+Do you provide teeth cleaning?
+How much does teeth whitening cost?
+Do you accept insurance?
+I want to book an appointment.
+Can you speak Arabic?
+```
+
+Verify that the answers are correct and use actual clinic information.
+
+## Step 28: Check Render logs
+
+Open:
+
+Render → clinic-bot → Logs
+
+Important log messages:
+
+```text
+Incoming WhatsApp message
+```
+
+Means the webhook received a message.
+
+```text
+Groq API error
+```
+
+Means the AI API request failed.
+
+```text
+WhatsApp send failed
+```
+
+Means Meta rejected the outgoing WhatsApp message.
+
+```text
+WhatsApp message accepted
+```
+
+Means Meta accepted the outgoing send request.
+
+**Expected result:** You can identify where an error occurs.
+
+---
+
+# PHASE 9 – Access Token Management
+
+## Step 29: Understand temporary tokens
+
+The temporary token generated through Meta API Setup is not intended for permanent production use.
+
+It may expire, often after approximately 24 hours.
+
+When expired, Meta can reject outgoing messages with:
+
+```text
+401 Authentication Error
+code 190
+```
+
+The incoming webhook may continue working even when the outgoing message token is invalid.
+
+## Step 30: Generate a System User token
+
+For long-term production:
+
+1. Open Meta Business Settings.
+2. Navigate to Users → System Users.
+3. Create a System User.
+4. Assign the required business assets.
+5. Assign the Meta App and WhatsApp Business Account.
+6. Generate an access token for the app.
+7. Grant the required permissions:
+   - `whatsapp_business_messaging`
+   - `whatsapp_business_management`
+8. Select the longest suitable token expiration option available.
+9. Copy the token securely.
+10. Replace the old `WHATSAPP_TOKEN` in Render Environment.
+11. Save changes and wait for deployment.
+12. Test a new WhatsApp message.
+
+Even a long-lived or non-expiring token can be revoked. Keep it secure and monitor its validity.
+
+---
+
+# PHASE 10 – Updating the Application in the Future
+
+## Step 31: Understand the code update workflow
+
+Whenever you change `app.py` or another project file:
+
+1. Open the project in VS Code.
+2. Make the required code changes.
+3. Test locally if possible.
+4. Save the changes.
+5. Open the Git terminal in the correct project folder.
+6. Run:
+
+```bash
+git add .
+git commit -m "Describe the update"
+git push origin main
+```
+
+7. Open Render Dashboard.
+8. Wait for the automatic deployment.
+9. Confirm that the service is Live.
+10. Test the WhatsApp bot.
+
+**Important:**
+
+Normal Flask code changes do not require:
+- A new Meta App.
+- A new Phone Number ID.
+- A new Webhook URL.
+- A new Verify Token.
+- Repeating Meta Webhook verification.
+
+A code update alone does not expire the WhatsApp access token.
+
+Only change Meta settings when the relevant Meta configuration actually changes.
+
+---
+
+# PHASE 11 – Future Feature Development
+
+After the basic bot is stable, add features in this order:
+
+1. Permanent System User token setup.
+2. Better English and Kuwaiti Arabic conversations.
+3. Appointment enquiry collection.
+4. Actual appointment scheduling integration.
+5. Google Sheets or database integration.
+6. Customer enquiry history.
+7. Human receptionist handover.
+8. Error monitoring and logging.
+9. Customer follow-up automation.
+10. Production testing with the clinic.
+
+Do not claim an appointment is confirmed until a real booking system confirms it.
+
+---
+
+# FINAL PROJECT CHECKLIST
+
+- [ ] Groq API key configured.
+- [ ] Meta Developer App created.
+- [ ] WhatsApp Cloud API configured.
+- [ ] Phone Number ID verified.
+- [ ] Webhook URL configured.
+- [ ] `messages` webhook subscribed.
+- [ ] Flask application created.
+- [ ] AI model connected.
+- [ ] WhatsApp send function working.
+- [ ] GitHub repository created.
+- [ ] Secrets excluded from GitHub.
+- [ ] Render Web Service deployed.
+- [ ] Render environment variables configured.
+- [ ] Health endpoint working.
+- [ ] Webhook verification successful.
+- [ ] WhatsApp incoming message received.
+- [ ] AI response generated.
+- [ ] WhatsApp outgoing response delivered.
+- [ ] Long-term access token configured.
+- [ ] Clinic information verified.
+- [ ] Customer conversation testing completed.
+
+## PROJECT ARCHITECTURE
+
+Customer WhatsApp  
+↓  
+Meta WhatsApp Cloud API  
+↓  
+Render Webhook  
+↓  
+Python Flask Backend  
+↓  
+Groq AI API  
+↓  
+AI-generated response  
+↓  
+Flask WhatsApp Send Function  
+↓  
+Meta WhatsApp Cloud API  
+↓  
+Customer receives the reply
+
+---
+
+**End of Documentation**
+
+Project status: Basic WhatsApp AI receptionist successfully deployed and tested. Further production features and long-term token configuration remain separate tasks.
