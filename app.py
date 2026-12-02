@@ -32,7 +32,8 @@ ai_client = OpenAI(
     api_key  = os.getenv("GROQ_API_KEY"),
     base_url = "https://api.groq.com/openai/v1",
 )
-GROQ_MODEL = "llama3-70b-8192"
+# NEW ✅
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
 # ── Environment ───────────────────────────────────────────────
 VERIFY_TOKEN    = os.getenv("VERIFY_TOKEN")
